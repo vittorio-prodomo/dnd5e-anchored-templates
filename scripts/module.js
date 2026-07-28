@@ -95,6 +95,9 @@ function onCreateActivityTemplate(activity, templates) {
         "midi-qol": { noTemplateSnap: true },
       },
     });
+    // Own property, so it shadows the prototype outright — see onMovePlacement's note.
+    // dnd5e binds `this._onMovePlacement` later, in activatePreviewListeners().
+    t._onMovePlacement = onMovePlacement;
   }
 }
 
@@ -105,14 +108,25 @@ function onCreateActivityTemplate(activity, templates) {
 /**
  * Anchor origin to the caster and aim by cursor direction — replaces the default
  * cursor-follow (and its grid snap) for our templates.
+ *
+ * ⚠️ Installed as an OWN property on each template we take over, NOT via libWrapper on the
+ * prototype (unlike the two below). MidiQoL wraps the same prototype method and, for its own
+ * anchored and range-clamped templates, deliberately returns WITHOUT chaining — and it
+ * registers at `ready`, after our `setup`, so it sits outside us in the chain. Sharing that
+ * chain cost us twice: self-origin cones and lines are exactly the shape MidiQoL anchors
+ * itself (`flags.midi-qol.anchorToToken`), so our orbit was silently replaced by its
+ * border-anchored placement; and every range-limited template (Faerie Fire et al) raised a
+ * libWrapper "did not chain the wrapper" conflict toast naming us as the skipped package.
+ * An own property shadows the prototype outright, so neither module can swallow the other.
+ *
  * @this {object} AbilityTemplate
  */
-function onMovePlacement(wrapped, event) {
-  if (!isOurs(this)) return wrapped(event);
+function onMovePlacement(event) {
   event.stopPropagation();
   const { tokenId, kind } = this.document.flags[FLAG];
   const token = canvas.tokens.get(tokenId);
-  if (!token) return wrapped(event); // token gone — fall back to default
+  // Token gone — hand back to the prototype chain (dnd5e's default, MidiQoL's wrapper and all).
+  if (!token) return Object.getPrototypeOf(this)._onMovePlacement.call(this, event);
   const cursor = event.data.getLocalPosition(this.layer);
   const half = kind === KIND.CONE ? 0 : token.w / 2; // cone apex on centre; cube/line flush at edge
   const { x, y, direction } = computeAnchor(token.center, half, cursor);
@@ -150,8 +164,9 @@ async function onConfirmPlacement(wrapped, event) {
 /* -------------------------------------------- */
 
 function registerWraps() {
+  // `_onMovePlacement` is deliberately absent — it is installed per template instance
+  // instead, to stay out of MidiQoL's wrapper chain. See its doc comment.
   const P = "dnd5e.canvas.AbilityTemplate.prototype";
-  libWrapper.register(MODULE_ID, `${P}._onMovePlacement`, onMovePlacement, "MIXED");
   libWrapper.register(MODULE_ID, `${P}._onRotatePlacement`, onRotatePlacement, "MIXED");
   libWrapper.register(MODULE_ID, `${P}._onConfirmPlacement`, onConfirmPlacement, "MIXED");
 }
