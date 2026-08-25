@@ -27,6 +27,7 @@ globalThis.libWrapper = {
   register: (id, target, fn, type) => libWrapperCalls.push({ id, target, fn, type }),
 };
 globalThis.game = { modules: { get: () => ({ active: true }) } };
+globalThis.window = { addEventListener: () => {} };
 
 const TOKEN = {
   id: "tok1",

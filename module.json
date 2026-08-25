@@ -2,7 +2,7 @@
   "id": "dnd5e-anchored-templates",
   "title": "Anchored Orbit Templates",
   "description": "Self-origin area spells (Thunderwave, Burning Hands, …) place by orbiting the caster: the shape stays flush against the caster's token and aims by cursor direction, with free rotation and no grid snap.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "authors": [{ "name": "Vittorio" }],
   "compatibility": { "minimum": "13", "verified": "13" },
   "relationships": {

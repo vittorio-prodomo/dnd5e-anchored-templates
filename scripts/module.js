@@ -19,6 +19,7 @@
  */
 
 import { computeAnchor } from "./geometry.js";
+import { isTap } from "./pointer.js";
 
 export const MODULE_ID = "dnd5e-anchored-templates";
 const FLAG = MODULE_ID;
@@ -136,11 +137,34 @@ function onMovePlacement(event) {
 
 /**
  * Mouse-direction is the only control — swallow the wheel for our templates.
+ * T162: a held Alt turns the wheel into canvas zoom on EVERY template preview (ours
+ * included) — return without stopping propagation so the event reaches core
+ * MouseManager's zoom fallthrough (its window listener; dnd5e's stopPropagation is
+ * what normally starves it). Mirrors CPR Crosshairs' Alt convention.
  * @this {object} AbilityTemplate
  */
 function onRotatePlacement(wrapped, event) {
+  if (event?.altKey) return;
   if (!isOurs(this)) return wrapped(event);
   event.stopPropagation();
+}
+
+/**
+ * T162: right-click DRAG pans the canvas; only a stationary right-click cancels.
+ * dnd5e binds cancel to `contextmenu`, which also fires at the END of a right drag —
+ * so panning aborted the placement. Discriminate against the recorded right-button
+ * press. Applies to every template preview, not just ours.
+ * @this {object} AbilityTemplate
+ */
+async function onCancelPlacement(wrapped, event) {
+  if (event && rightDown && !isTap(rightDown, { x: event.screenX, y: event.screenY })) return;
+  return wrapped(event);
+}
+
+/** Screen-space position of the last right-button press (for tap-vs-drag). */
+let rightDown = null;
+function onPointerDown(event) {
+  if (event.button === 2) rightDown = { x: event.screenX, y: event.screenY };
 }
 
 /**
@@ -169,6 +193,8 @@ function registerWraps() {
   const P = "dnd5e.canvas.AbilityTemplate.prototype";
   libWrapper.register(MODULE_ID, `${P}._onRotatePlacement`, onRotatePlacement, "MIXED");
   libWrapper.register(MODULE_ID, `${P}._onConfirmPlacement`, onConfirmPlacement, "MIXED");
+  libWrapper.register(MODULE_ID, `${P}._onCancelPlacement`, onCancelPlacement, "MIXED");
+  window.addEventListener("mousedown", onPointerDown, { capture: true, passive: true });
 }
 
 Hooks.once("setup", () => {
